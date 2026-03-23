@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NETPURGE — Network Threat Clearance</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=VT323&family=Rajdhani:wght@300;500;700&family=Share+Tech+Mono&display=swap');
+
+:root {
+  --bg:        #020c06;
+  --panel:     #040f08;
+  --green:     #00ff41;
+  --green-dim: #00cc3388;
+  --green-dark:#003310;
+  --amber:     #ffb300;
+  --red:       #ff2020;
+  --blue:      #00aaff;
+  --white:     #cce8d0;
+  --dim:       #0a1f0e;
+  --border:    #00ff4133;
+  --glow:      0 0 8px #00ff41, 0 0 24px #00ff4155;
+  --glow-r:    0 0 8px #ff2020, 0 0 24px #ff202055;
+  --glow-a:    0 0 8px #ffb300, 0 0 20px #ffb30055;
+  --cell:      26px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin:0; padding:0; }
+
+html, body {
+  background: var(--bg);
+  color: var(--white);
+  font-family: 'Share Tech Mono', monospace;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── MATRIX RAIN CANVAS ── */
+#matrix-bg {
+  position: fixed; inset: 0;
+  opacity: 0.07;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── SCANLINES ── */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(
+    0deg, transparent, transparent 3px,
+    #00000033 3px, #00000033 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ── LAYOUT ── */
+.shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 12px 40px;
+  min-height: 100vh;
+}
+
+/* ── HEADER ── */
+.header {
+  width: 100%;
+  max-width: 900px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.logo-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 2px;
+}
+
+.logo {
+  font-family: 'VT323', monospace;
+  font-size: clamp(42px, 8vw, 72px);
+  color: var(--green);
+  text-shadow: var(--glow);
+  letter-spacing: 0.08em;
+  animation: logoFlicker 10s infinite;
+  line-height: 1;
+}
+
+.logo-sub {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 300;
+  font-size: 13px;
+  letter-spacing: 0.5em;
+  color: #2a7040;
+  text-transform: uppercase;
+}
+
+.tagline {
+  font-size: 10px;
+  letter-spacing: 0.35em;
+  color: #1a4025;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+@keyframes logoFlicker {
+  0%,92%,100%{opacity:1;} 93%{opacity:.6;} 94%{opacity:1;} 96%{opacity:.4;} 97%{opacity:1;}
+}
+
+/* ── TERMINAL HEADER ── */
+.term-bar {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: #1e5030;
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.blink { animation: blink 1s step-end infinite; }
+@keyframes blink { 50%{opacity:0;} }
+
+/* ── STATUS TICKER ── */
+.ticker {
+  width: 100%;
+  max-width: 900px;
+  border: 1px solid var(--border);
+  padding: 5px 12px;
+  font-size: 11px;
+  color: var(--green);
+  letter-spacing: 0.15em;
+  overflow: hidden;
+  white-space: nowrap;
+  margin-bottom: 12px;
+  background: #00ff410a;
+  position: relative;
+}
+.ticker::before {
+  content: '▶ SYS ';
+  color: #2a7040;
+}
+#tickerText { display: inline-block; }
+
+/* ── HUD ── */
+.hud {
+  display: flex;
+  gap: 0;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  overflow: hidden;
+  box-shadow: inset 0 0 20px #00ff4108;
+}
+.hud-block {
+  padding: 8px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border-right: 1px solid var(--border);
+  min-width: 90px;
+}
+.hud-block:last-child { border-right: none; }
+.hud-label {
+  font-size: 8px;
+  letter-spacing: 0.4em;
+  color: #2a7040;
+  text-transform: uppercase;
+}
+.hud-val {
+  font-family: 'VT323', monospace;
+  font-size: 30px;
+  color: var(--green);
+  text-shadow: var(--glow);
+  line-height: 1;
+  min-width: 60px;
+  text-align: center;
+}
+.hud-val.amber { color: var(--amber); text-shadow: var(--glow-a); }
+.hud-val.red   { color: var(--red);   text-shadow: var(--glow-r); }
+
+/* ── CONTROLS ── */
+.ctrl-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+
+.btn {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  padding: 6px 16px;
+  background: transparent;
+  border: 1px solid var(--green-dim);
+  color: #3a9050;
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: all 0.12s;
+  position: relative;
+  overflow: hidden;
+}
+.btn::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  background: var(--green);
+  transform:scaleX(0);
+  transform-origin:left;
+  transition:transform 0.12s;
+  opacity:0.08;
+}
+.btn:hover::before { transform:scaleX(1); }
+.btn:hover {
+  color: var(--green);
+  border-color: var(--green);
+  text-shadow: var(--glow);
+  box-shadow: var(--glow);
+}
+.btn.active {
+  background: #00ff4122;
+  color: var(--green);
+  border-color: var(--green);
+}
+.btn.danger { border-color: #ff202088; color: #cc2020; }
+.btn.danger:hover { color: var(--red); border-color: var(--red); text-shadow: var(--glow-r); box-shadow: var(--glow-r); }
+
+/* ── DIFF SELECTOR ── */
+.diff-row {
+  display: flex;
+  gap: 0;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.diff-btn {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.25em;
+  padding: 6px 16px;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border);
+  color: #2a5030;
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: all 0.12s;
+}
+.diff-btn:last-child { border-right: none; }
+.diff-btn:hover, .diff-btn.active {
+  background: #00ff4114;
+  color: var(--green);
+  text-shadow: 0 0 8px var(--green);
+}
+.diff-btn span { display: block; font-size: 9px; opacity: 0.6; letter-spacing: 0.1em; }
+
+/* ── GRID CONTAINER ── */
+.grid-frame {
+  position: relative;
+  border: 1px solid var(--green);
+  box-shadow: var(--glow), inset 0 0 40px #00000080;
+  padding: 10px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+/* Corner brackets */
+.grid-frame::before, .grid-frame::after {
+  content: '';
+  position: absolute;
+  width: 16px; height: 16px;
+  border-color: var(--green);
+  border-style: solid;
+  opacity: 0.6;
+}
+.grid-frame::before { top: 4px; left: 4px; border-width: 2px 0 0 2px; }
+.grid-frame::after  { bottom: 4px; right: 4px; border-width: 0 2px 2px 0; }
+
+/* Corner spans */
+.corner-tr, .corner-bl {
+  position: absolute;
+  width: 16px; height: 16px;
+  border-color: var(--green);
+  border-style: solid;
+  opacity: 0.6;
+  z-index: 2;
+}
+.corner-tr { top: 4px; right: 4px; border-width: 2px 2px 0 0; }
+.corner-bl { bottom: 4px; left: 4px; border-width: 0 0 2px 2px; }
+
+/* ── GRID ── */
+#grid {
+  display: grid;
+  gap: 2px;
+  cursor: crosshair;
+  user-select: none;
+}
+
+/* ── CELLS ── */
+.cell {
+  width:  var(--cell);
+  height: var(--cell);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-family: 'Share Tech Mono', monospace;
+  font-weight: 700;
+  background: #060f09;
+  border: 1px solid #0d2412;
+  cursor: crosshair;
+  transition: background 0.1s;
+  position: relative;
+  overflow: hidden;
+}
+
+.cell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #ffffff06 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.cell:not(.revealed):not(.firewall):hover {
+  background: #0d2015;
+  border-color: #00ff4166;
+  box-shadow: inset 0 0 6px #00ff4115;
+}
+
+/* REVEALED: safe node */
+.cell.revealed {
+  background: #020a04;
+  border-color: #0a1c0d;
+  cursor: default;
+}
+
+/* FIREWALL (flag) */
+.cell.firewall {
+  background: #1a0808;
+  border-color: #ff202066;
+  color: var(--red);
+}
+
+/* THREAT HIT */
+.cell.threat-hit {
+  background: #300010;
+  border-color: var(--red);
+  animation: threatPulse 0.4s ease-out;
+}
+
+/* THREAT REVEALED on game over */
+.cell.threat-show {
+  background: #180008;
+  border-color: #aa0020;
+  color: #ff4466;
+  font-size: 13px;
+}
+
+/* Threat signal strength colors */
+.cell[data-n="1"] { color: #00ff41; }
+.cell[data-n="2"] { color: #80ff00; }
+.cell[data-n="3"] { color: var(--amber); text-shadow: 0 0 6px #ffb300; }
+.cell[data-n="4"] { color: #ff8800; text-shadow: 0 0 6px #ff8800; }
+.cell[data-n="5"] { color: var(--red); text-shadow: var(--glow-r); }
+.cell[data-n="6"] { color: #ff44aa; text-shadow: 0 0 6px #ff44aa; }
+.cell[data-n="7"] { color: #cc88ff; }
+.cell[data-n="8"] { color: #ffffff; }
+
+@keyframes threatPulse {
+  0%   { transform: scale(1.2); box-shadow: 0 0 20px var(--red); }
+  100% { transform: scale(1); }
+}
+
+@keyframes nodeReveal {
+  from { transform: scale(0); opacity:0; background: #00ff4133; }
+  to   { transform: scale(1); opacity:1; }
+}
+.cell.reveal-anim { animation: nodeReveal 0.12s ease-out; }
+
+/* ── OVERLAY ── */
+.overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: #000000dd;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  z-index: 20;
+  backdrop-filter: blur(3px);
+}
+.overlay.show { display: flex; }
+
+.ov-title {
+  font-family: 'VT323', monospace;
+  font-size: 46px;
+  letter-spacing: 0.1em;
+  line-height: 1;
+}
+.ov-title.win  { color: var(--green); text-shadow: var(--glow); animation: glitchWin 0.8s; }
+.ov-title.lose { color: var(--red);   text-shadow: var(--glow-r); animation: glitchLose 0.5s; }
+
+.ov-sub {
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: #2a7040;
+  text-transform: uppercase;
+  margin-top: -6px;
+}
+
+.ov-stats {
+  display: flex;
+  gap: 24px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: #1e5030;
+  text-transform: uppercase;
+}
+.ov-stats span { color: var(--green); }
+
+.ov-btns { display: flex; gap: 10px; margin-top: 4px; }
+
+@keyframes glitchWin {
+  0%  { transform: translate(-2px,1px) skewX(-2deg); }
+  20% { transform: translate(2px,-1px) skewX(1deg); }
+  40% { transform: translate(-1px,2px); }
+  60% { transform: translate(1px,-2px) skewX(-1deg); }
+  80% { transform: translate(0,0); }
+  100%{ transform: translate(0,0); }
+}
+@keyframes glitchLose {
+  0%  { transform: translate(3px,-2px) skewX(4deg); opacity:.5; }
+  30% { transform: translate(-3px,2px) skewX(-4deg); }
+  60% { transform: translate(2px,1px); opacity:1; }
+  100%{ transform: translate(0,0); }
+}
+
+/* ── INTEL PANEL ── */
+.intel-panel {
+  margin-top: 10px;
+  width: 100%;
+  max-width: 900px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.intel-card {
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  background: var(--panel);
+}
+.intel-card-title {
+  font-size: 8px;
+  letter-spacing: 0.4em;
+  color: #1e5030;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+.intel-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #2a5030;
+  margin-bottom: 4px;
+}
+.intel-row span { color: var(--green); }
+
+/* ── PROGRESS BAR ── */
+.progress-wrap {
+  width: 100%;
+  max-width: 900px;
+  height: 3px;
+  background: #0d1f10;
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  background: var(--green);
+  box-shadow: var(--glow);
+  transition: width 0.3s;
+  width: 0%;
+}
+
+/* ── LOG FEED ── */
+.log-feed {
+  width: 100%;
+  max-width: 900px;
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  background: var(--panel);
+  height: 68px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+.log-title {
+  font-size: 8px;
+  letter-spacing: 0.4em;
+  color: #1e4025;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+.log-line {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #2a6035;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-line.warn { color: var(--amber); }
+.log-line.err  { color: var(--red); }
+.log-line.ok   { color: var(--green); }
+
+@media (max-width:600px) {
+  :root { --cell: 22px; }
+  .intel-panel { grid-template-columns: 1fr; }
+  .hud-block { padding: 8px 12px; min-width: 70px; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="matrix-bg"></canvas>
+
+<div class="shell">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo-bar">
+      <div class="logo">NETPURGE</div>
+    </div>
+    <div class="logo-sub">Network Threat Clearance System</div>
+    <div class="tagline">v4.1.0 · classified · operator clearance required</div>
+  </div>
+
+  <div class="term-bar">
+    TERMINAL ACTIVE — USER: <span style="color:var(--green)">OP_GHOST</span> —
+    SESSION: <span style="color:var(--green)" id="sessionId">???</span> —
+    STATUS: <span style="color:var(--amber)">ARMED<span class="blink">_</span></span>
+  </div>
+
+  <!-- TICKER -->
+  <div class="ticker" style="max-width:900px;width:100%">
+    <span id="tickerText">INITIALIZING THREAT MATRIX... SCANNING NODE TOPOLOGY... MALWARE SIGNATURES LOADED... FIREWALL PROTOCOLS READY... AWAITING OPERATOR INPUT...</span>
+  </div>
+
+  <!-- HUD -->
+  <div class="hud">
+    <div class="hud-block">
+      <div class="hud-label">Threats</div>
+      <div class="hud-val red" id="mineCount">—</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Firewalls</div>
+      <div class="hud-val amber" id="flagCount">0</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Nodes Clear</div>
+      <div class="hud-val" id="cellsCleared">0</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Uptime</div>
+      <div class="hud-val" id="timer">0:00</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Integrity</div>
+      <div class="hud-val" id="integrity">100%</div>
+    </div>
+  </div>
+
+  <!-- DIFFICULTY -->
+  <div class="diff-row">
+    <button class="diff-btn active" data-diff="recon">RECON<span>9×9 · 10 threats</span></button>
+    <button class="diff-btn" data-diff="breach">BREACH<span>16×16 · 40 threats</span></button>
+    <button class="diff-btn" data-diff="blackout">BLACKOUT<span>30×16 · 99 threats</span></button>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="ctrl-row">
+    <button class="btn" id="newBtn">⟳ NEW OPERATION</button>
+    <button class="btn" id="fwBtn">🛡 FIREWALL MODE: OFF</button>
+    <button class="btn danger" id="retryBtn">↺ RETRY SECTOR</button>
+  </div>
+
+  <!-- PROGRESS -->
+  <div class="progress-wrap">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <!-- GRID -->
+  <div class="grid-frame" id="gridFrame">
+    <div class="corner-tr"></div>
+    <div class="corner-bl"></div>
+    <div id="grid"></div>
+    <div class="overlay" id="overlay">
+      <div class="ov-title" id="ovTitle">NETWORK SECURED</div>
+      <div class="ov-sub" id="ovSub">all threats neutralized</div>
+      <div class="ov-stats" id="ovStats"></div>
+      <div class="ov-btns">
+        <button class="btn" id="ovNew">⟳ NEW OPERATION</button>
+        <button class="btn danger" id="ovRetry">↺ RETRY SECTOR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOG FEED -->
+  <div class="log-feed">
+    <div class="log-title">⚡ OPERATION LOG</div>
+    <div id="logLines"></div>
+  </div>
+
+  <!-- INTEL PANEL -->
+  <div class="intel-panel">
+    <div class="intel-card">
+      <div class="intel-card-title">📊 Session Stats</div>
+      <div class="intel-row">Operations run: <span id="st-ops">0</span></div>
+      <div class="intel-row">Networks secured: <span id="st-wins">0</span></div>
+      <div class="intel-row">Threats triggered: <span id="st-hits">0</span></div>
+      <div class="intel-row">Win rate: <span id="st-rate">—</span></div>
+    </div>
+    <div class="intel-card">
+      <div class="intel-card-title">⏱ Best Times</div>
+      <div class="intel-row">RECON: <span id="rec-recon">—</span></div>
+      <div class="intel-row">BREACH: <span id="rec-breach">—</span></div>
+      <div class="intel-row">BLACKOUT: <span id="rec-blackout">—</span></div>
+    </div>
+    <div class="intel-card">
+      <div class="intel-card-title">🗺 Signal Legend</div>
+      <div class="intel-row">
+        <span style="color:#00ff41">■ 1–2</span> Low risk corridor
+      </div>
+      <div class="intel-row">
+        <span style="color:#ffb300">■ 3–4</span> Elevated threat zone
+      </div>
+      <div class="intel-row">
+        <span style="color:#ff2020">■ 5–8</span> Critical threat density
+      </div>
+      <div class="intel-row">
+        <span style="color:#ff2020">💀</span> Malware node — AVOID
+      </div>
+    </div>
+  </div>
+
+</div><!-- /shell -->
+
+<script>
+// ── MATRIX RAIN ───────────────────────────────────────────────────────────────
+(function(){
+  const c = document.getElementById('matrix-bg');
+  const ctx = c.getContext('2d');
+  let cols, drops;
+  const CHARS = '01アイウエオカキクケコABCDEFGHIJKLMNOPQRSTUVWXYZ<>{}[]|/\\';
+
+  function init(){
+    c.width = window.innerWidth;
+    c.height = window.innerHeight;
+    cols = Math.floor(c.width / 14);
+    drops = Array(cols).fill(1);
+  }
+
+  function draw(){
+    ctx.fillStyle = 'rgba(2,12,6,0.05)';
+    ctx.fillRect(0,0,c.width,c.height);
+    ctx.fillStyle = '#00ff41';
+    ctx.font = '12px Share Tech Mono';
+    for(let i=0;i<drops.length;i++){
+      ctx.fillText(CHARS[Math.floor(Math.random()*CHARS.length)], i*14, drops[i]*14);
+      if(drops[i]*14 > c.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }
+
+  init();
+  window.addEventListener('resize', init);
+  setInterval(draw, 50);
+})();
+
+// ── CONFIG ─────────────────────────────────────────────────────────────────
+const DIFFS = {
+  recon:   { cols:9,  rows:9,  mines:10 },
+  breach:  { cols:16, rows:16, mines:40 },
+  blackout:{ cols:30, rows:16, mines:99 },
+};
+
+const LOG_MSGS = {
+  start:   ['Penetrating network perimeter...','Mapping node topology...','Threat signatures initialized.','Deploying scan daemon...'],
+  safe:    ['Node secure. Proceeding.','Clean sector confirmed.','Signal nominal.','Access granted.','Path clear.'],
+  cascade: ['Zero-threat cascade detected! Propagating scan...','Automated sweep in progress...','Clean sector — expanding coverage.'],
+  flag:    ['Firewall deployed on suspected node.','Node quarantined.','Threat marker set.'],
+  unflag:  ['Firewall removed.','Quarantine lifted.'],
+  win:     ['ALL THREATS NEUTRALIZED. NETWORK SECURED.','OPERATION COMPLETE. SECTOR CLEAN.'],
+  lose:    ['CRITICAL BREACH DETECTED!','MALWARE DETONATED. SYSTEM COMPROMISED.','THREAT TRIGGERED. MISSION FAILED.'],
+};
+
+// ── STATE ──────────────────────────────────────────────────────────────────
+let G = {
+  diff:'recon', cols:0, rows:0, mines:0,
+  board:[], started:false, over:false, fwMode:false,
+  flags:new Set(), revealed:new Set(),
+  seed:null, startTime:null, elapsed:0, timerH:null,
+  sessionOps:0, sessionWins:0, sessionHits:0,
+};
+
+// Session ID display
+document.getElementById('sessionId').textContent =
+  Math.random().toString(36).slice(2,8).toUpperCase();
+
+// ── NEIGHBORS ──────────────────────────────────────────────────────────────
+function neighbors(i){
+  const {cols,rows} = G;
+  const r = Math.floor(i/cols), c = i%cols, ns = [];
+  for(let dr=-1;dr<=1;dr++)
+    for(let dc=-1;dc<=1;dc++){
+      if(!dr&&!dc) continue;
+      const nr=r+dr, nc=c+dc;
+      if(nr>=0&&nr<rows&&nc>=0&&nc<cols) ns.push(nr*cols+nc);
+    }
+  return ns;
+}
+
+// ── BUILD BOARD ────────────────────────────────────────────────────────────
+function buildBoard(safe=-1){
+  const {cols,rows,mines} = G;
+  const total = cols*rows;
+
+  let seed = G.seed * 2654435761;
+  const rand = () => {
+    seed = (seed*1664525+1013904223)&0xffffffff;
+    return (seed>>>0)/4294967296;
+  };
+
+  const avoid = new Set();
+  if(safe>=0){ avoid.add(safe); for(const n of neighbors(safe)) avoid.add(n); }
+
+  const mineSet = new Set();
+  let tries=0;
+  while(mineSet.size<mines&&tries<20000){
+    const idx=Math.floor(rand()*total);
+    if(!avoid.has(idx)) mineSet.add(idx);
+    tries++;
+  }
+
+  G.board = Array.from({length:total},(_,i)=>({mine:mineSet.has(i),adj:0}));
+  for(let i=0;i<total;i++){
+    if(G.board[i].mine) continue;
+    G.board[i].adj = neighbors(i).filter(n=>G.board[n].mine).length;
+  }
+}
+
+// ── RENDER GRID ─────────────────────────────────────────────────────────────
+function renderGrid(){
+  const g = document.getElementById('grid');
+  g.style.gridTemplateColumns = `repeat(${G.cols},var(--cell))`;
+  g.innerHTML = '';
+  for(let i=0;i<G.cols*G.rows;i++){
+    const el = document.createElement('div');
+    el.className = 'cell';
+    el.dataset.i = i;
+    el.addEventListener('click', onLeft);
+    el.addEventListener('contextmenu', onRight);
+    g.appendChild(el);
+  }
+}
+
+function cellEl(i){ return document.querySelector(`.cell[data-i="${i}"]`); }
+
+function renderCell(i){
+  const el = cellEl(i); if(!el) return;
+  el.className = 'cell';
+  el.textContent = '';
+  el.removeAttribute('data-n');
+
+  if(G.flags.has(i)){
+    el.classList.add('firewall');
+    el.textContent = '🛡';
+  } else if(G.revealed.has(i)){
+    el.classList.add('revealed');
+    const cell = G.board[i];
+    if(cell.mine){ el.classList.add('threat-hit'); el.textContent = '💀'; }
+    else if(cell.adj>0){ el.textContent = cell.adj; el.dataset.n = cell.adj; }
+  }
+}
+
+// ── HUD ────────────────────────────────────────────────────────────────────
+function updateHUD(){
+  const safeCells = G.cols*G.rows - G.mines;
+  const pct = G.started ? Math.round(G.revealed.size/safeCells*100) : 0;
+  document.getElementById('mineCount').textContent   = G.mines - G.flags.size;
+  document.getElementById('flagCount').textContent   = G.flags.size;
+  document.getElementById('cellsCleared').textContent= G.revealed.size;
+  document.getElementById('integrity').textContent   = G.over && !G.won ? '0%' : pct+'%';
+  document.getElementById('progressBar').style.width = pct+'%';
+  updateSessionStats();
+}
+
+function updateSessionStats(){
+  document.getElementById('st-ops').textContent   = G.sessionOps;
+  document.getElementById('st-wins').textContent  = G.sessionWins;
+  document.getElementById('st-hits').textContent  = G.sessionHits;
+  const rate = G.sessionOps ? Math.round(G.sessionWins/G.sessionOps*100)+'%' : '—';
+  document.getElementById('st-rate').textContent  = rate;
+}
+
+// ── INTERACTION ────────────────────────────────────────────────────────────
+function onLeft(e){
+  e.preventDefault();
+  const i = +e.currentTarget.dataset.i;
+  if(G.over) return;
+  if(G.fwMode){ toggleFlag(i); return; }
+  probe(i);
+}
+function onRight(e){
+  e.preventDefault();
+  const i = +e.currentTarget.dataset.i;
+  if(G.over) return;
+  toggleFlag(i);
+}
+
+function toggleFlag(i){
+  if(G.revealed.has(i)) return;
+  if(G.flags.has(i)){
+    G.flags.delete(i);
+    addLog('Firewall removed.', 'warn');
+  } else {
+    G.flags.add(i);
+    addLog(pick(LOG_MSGS.flag), 'warn');
+  }
+  renderCell(i);
+  updateHUD();
+}
+
+function probe(i){
+  if(G.flags.has(i)||G.revealed.has(i)) return;
+
+  if(!G.started){
+    G.started = true;
+    G.sessionOps++;
+    buildBoard(i);
+    startTimer();
+    addLog(pick(LOG_MSGS.start), 'ok');
+    tickerSet('SCAN DAEMON ACTIVE — NAVIGATING THREAT MATRIX — PROCEED WITH CAUTION');
+  }
+
+  G.revealed.add(i);
+  const cell = G.board[i];
+
+  const el = cellEl(i);
+  if(el) el.classList.add('reveal-anim');
+
+  if(cell.mine){
+    renderCell(i);
+    triggerLose(i);
+    return;
+  }
+
+  renderCell(i);
+
+  if(cell.adj===0){
+    addLog(pick(LOG_MSGS.cascade), 'ok');
+    for(const n of neighbors(i)){
+      if(!G.revealed.has(n)&&!G.flags.has(n))
+        setTimeout(()=>probe(n), 14);
+    }
+  } else {
+    if(Math.random()<0.3) addLog(pick(LOG_MSGS.safe));
+  }
+
+  updateHUD();
+  checkWin();
+}
+
+// ── WIN / LOSE ──────────────────────────────────────────────────────────────
+function checkWin(){
+  const safeCells = G.cols*G.rows - G.mines;
+  if(G.revealed.size>=safeCells){
+    G.over = true; G.won = true;
+    G.sessionWins++;
+    clearInterval(G.timerH);
+    const t = fmtTime(G.elapsed);
+    saveRecord(G.diff, G.elapsed);
+    loadRecords();
+    addLog(pick(LOG_MSGS.win), 'ok');
+    tickerSet(`OPERATION COMPLETE — NETWORK PURGED IN ${t} — ALL ${G.mines} THREATS NEUTRALIZED`);
+    updateHUD();
+    setTimeout(()=>showOverlay(true, t), 400);
+  }
+}
+
+function triggerLose(hitIdx){
+  G.over = true; G.won = false;
+  G.sessionHits++;
+  clearInterval(G.timerH);
+  addLog(pick(LOG_MSGS.lose), 'err');
+  tickerSet('CRITICAL BREACH — MALWARE DETONATED — SYSTEM INTEGRITY COMPROMISED — MISSION FAILED');
+  updateHUD();
+
+  // Reveal all mines
+  G.board.forEach((cell,i)=>{
+    if(cell.mine && i!==hitIdx){
+      const el = cellEl(i);
+      if(el){ el.className='cell threat-show'; el.textContent='💀'; }
+    }
+  });
+
+  setTimeout(()=>showOverlay(false), 700);
+}
+
+function showOverlay(win, time=''){
+  const ov = document.getElementById('overlay');
+  document.getElementById('ovTitle').textContent = win ? '✓ NETWORK SECURED' : '✗ SYSTEM BREACHED';
+  document.getElementById('ovTitle').className = `ov-title ${win?'win':'lose'}`;
+  document.getElementById('ovSub').textContent = win
+    ? `all ${G.mines} threats neutralized`
+    : 'malware detonated — mission failed';
+  document.getElementById('ovStats').innerHTML = win
+    ? `Time: <span>${time}</span> &nbsp; Nodes: <span>${G.revealed.size}</span> &nbsp; Firewalls: <span>${G.flags.size}</span>`
+    : `Nodes cleared: <span>${G.revealed.size}</span> &nbsp; Firewalls set: <span>${G.flags.size}</span>`;
+  ov.classList.add('show');
+}
+
+// ── TIMER ──────────────────────────────────────────────────────────────────
+function startTimer(){
+  G.startTime = Date.now();
+  G.timerH = setInterval(()=>{
+    G.elapsed = Math.floor((Date.now()-G.startTime)/1000);
+    document.getElementById('timer').textContent = fmtTime(G.elapsed);
+  }, 500);
+}
+function fmtTime(s){
+  return `${Math.floor(s/60)}:${(s%60).toString().padStart(2,'0')}`;
+}
+
+// ── RECORDS ────────────────────────────────────────────────────────────────
+function saveRecord(diff,secs){
+  const k=`np_best_${diff}`, p=localStorage.getItem(k);
+  if(!p||secs<+p) localStorage.setItem(k,secs);
+}
+function loadRecords(){
+  ['recon','breach','blackout'].forEach(d=>{
+    const v=localStorage.getItem(`np_best_${d}`);
+    document.getElementById(`rec-${d}`).textContent = v ? fmtTime(+v) : '—';
+  });
+}
+
+// ── LOG ────────────────────────────────────────────────────────────────────
+const MAX_LOG = 3;
+function addLog(msg, type=''){
+  const feed = document.getElementById('logLines');
+  const el = document.createElement('div');
+  el.className = `log-line ${type}`;
+  const ts = new Date().toLocaleTimeString('en',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  el.textContent = `[${ts}] ${msg}`;
+  feed.prepend(el);
+  while(feed.children.length>MAX_LOG) feed.lastChild.remove();
+}
+
+function tickerSet(msg){
+  document.getElementById('tickerText').textContent = msg;
+}
+
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+// ── NEW GAME ───────────────────────────────────────────────────────────────
+function newGame(keepSeed=false){
+  clearInterval(G.timerH);
+  const {cols,rows,mines} = DIFFS[G.diff];
+  G = {
+    ...G, cols, rows, mines,
+    board:[], started:false, over:false, won:false,
+    flags:new Set(), revealed:new Set(),
+    seed: keepSeed ? G.seed : Math.random(),
+    startTime:null, elapsed:0, timerH:null,
+  };
+  document.getElementById('timer').textContent='0:00';
+  document.getElementById('overlay').classList.remove('show');
+  document.getElementById('progressBar').style.width='0%';
+  renderGrid();
+  updateHUD();
+  loadRecords();
+  addLog('Operation initialized. Awaiting operator input.');
+  tickerSet('THREAT MATRIX ARMED — SELECT NODE TO BEGIN CLEARANCE OPERATION — GOOD LUCK OPERATOR');
+}
+
+// ── BINDINGS ───────────────────────────────────────────────────────────────
+document.getElementById('newBtn').addEventListener('click',()=>newGame());
+document.getElementById('retryBtn').addEventListener('click',()=>newGame(true));
+document.getElementById('ovNew').addEventListener('click',()=>newGame());
+document.getElementById('ovRetry').addEventListener('click',()=>newGame(true));
+
+document.getElementById('fwBtn').addEventListener('click',function(){
+  G.fwMode = !G.fwMode;
+  this.textContent = `🛡 FIREWALL MODE: ${G.fwMode?'ON':'OFF'}`;
+  this.classList.toggle('active', G.fwMode);
+});
+
+document.querySelectorAll('.diff-btn').forEach(b=>{
+  b.addEventListener('click',function(){
+    document.querySelectorAll('.diff-btn').forEach(x=>x.classList.remove('active'));
+    this.classList.add('active');
+    G.diff = this.dataset.diff;
+    newGame();
+  });
+});
+
+// ── START ──────────────────────────────────────────────────────────────────
+loadRecords();
+newGame();
+</script>
+</body>
+</html>
